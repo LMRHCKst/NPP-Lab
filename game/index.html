@@ -1,0 +1,391 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>АЭС·ЛАБ — стенд реакторных аварий</title>
+<style>
+  :root {
+    --bg: #0b0d10;
+    --panel: #12161c;
+    --panel2: #161b22;
+    --line: #242b34;
+    --text: #dfe4ea;
+    --muted: #8b95a1;
+    --yellow: #e8b84b;
+    --green: #58c47a;
+    --red: #e05252;
+    --blue: #7fb2d9;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 13px/1.35 "Segoe UI", Roboto, Arial, sans-serif;
+    overflow: hidden; user-select: none;
+  }
+  #app { height: 100vh; display: flex; flex-direction: column; }
+
+  header {
+    height: 52px; flex: 0 0 52px; display: flex; align-items: center; gap: 14px;
+    padding: 0 14px; background: var(--panel); border-bottom: 1px solid var(--line);
+  }
+  .brand { display: flex; align-items: baseline; gap: 10px; white-space: nowrap; }
+  .brand b { font-size: 17px; letter-spacing: 1px; color: var(--yellow); }
+  .brand span { font-size: 11px; color: var(--muted); letter-spacing: 2px; text-transform: uppercase; }
+  .chip {
+    font: 600 12px Consolas, monospace; letter-spacing: .5px; color: #f0d38a;
+    background: #2b2412; border: 1px solid #5f4d1e; border-radius: 3px; padding: 4px 10px;
+  }
+  .grp { display: flex; align-items: center; gap: 6px; }
+  .grp > label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; }
+  select, button {
+    background: #1b212a; color: var(--text); border: 1px solid #303945;
+    border-radius: 4px; font: inherit; padding: 4px 8px; outline: none;
+  }
+  select { max-width: 190px; }
+  button { cursor: pointer; }
+  button:hover { border-color: #4a5664; background: #222a34; }
+  button.on { background: #3a3016; border-color: var(--yellow); color: #ffe4a3; }
+  button.danger { background: #3a1b1b; border-color: #7d3434; color: #ffb3b3; }
+  button.danger:hover { background: #4a2020; }
+  .speed { display: flex; gap: 3px; }
+  .speed button { min-width: 34px; padding: 4px 6px; font-family: Consolas, monospace; }
+  .spacer { flex: 1; }
+  .clock { display: flex; align-items: center; gap: 10px; font-family: Consolas, monospace; font-size: 13px; }
+  .clock #clock { color: var(--muted); }
+  #state { padding: 2px 8px; border-radius: 3px; font-size: 11px; letter-spacing: 1px; font-weight: 600; }
+  #state.ok { background: #16301f; color: var(--green); border: 1px solid #2f5c3c; }
+  #state.warn { background: #33270f; color: var(--yellow); border: 1px solid #6b5320; }
+  #state.bad { background: #3a1717; color: var(--red); border: 1px solid #7a2f2f; }
+  #sound.off { opacity: .5; }
+
+  main { flex: 1; display: flex; min-height: 0; }
+  #stage {
+    flex: 1; min-width: 0; position: relative; display: flex; align-items: center; justify-content: center;
+    background: radial-gradient(circle at 50% 45%, #131920 0%, #0a0c0f 75%);
+    padding: 10px;
+  }
+  #view {
+    image-rendering: auto;
+    background: #0c1015; border: 1px solid #202730; box-shadow: 0 10px 40px rgba(0,0,0,.45);
+    cursor: crosshair;
+  }
+  #alarmBar {
+    position: absolute; left: 18px; top: 14px; max-width: 60%; display: flex; flex-wrap: wrap; gap: 4px;
+    pointer-events: none;
+  }
+  #alarmBar span {
+    background: rgba(58, 20, 20, .85); color: #ff9d9d; border: 1px solid #7a2f2f;
+    padding: 2px 7px; border-radius: 3px; font-size: 11px;
+  }
+  #hint {
+    position: absolute; left: 18px; bottom: 12px; color: #6f7b88; font-size: 11px; pointer-events: none;
+  }
+  #toolsOverlay {
+    position: absolute; right: 18px; top: 14px; display: flex; gap: 4px; z-index: 4;
+  }
+  #toolsOverlay button {
+    padding: 5px 10px; font-size: 12px; background: rgba(17, 22, 29, .85);
+    border-color: #3a4450;
+  }
+  #toolsOverlay button.on { background: rgba(58, 48, 22, .95); }
+  #tooltip {
+    position: absolute; display: none; pointer-events: none; z-index: 5;
+    background: rgba(8, 11, 15, .94); border: 1px solid #39424e; border-radius: 4px;
+    padding: 5px 8px; font-size: 12px; white-space: nowrap; box-shadow: 0 6px 20px rgba(0,0,0,.5);
+  }
+  #tooltip b { color: var(--yellow); }
+  #tooltip .hp { color: var(--muted); font-family: Consolas, monospace; }
+  #err {
+    display: none; position: absolute; left: 12px; right: 12px; bottom: 12px; z-index: 10;
+    background: #3a1717; border: 1px solid #7a2f2f; color: #ffb3b3; padding: 8px; font-family: Consolas, monospace; font-size: 12px;
+  }
+
+  aside {
+    width: 348px; flex: 0 0 348px; overflow-y: auto; background: #0f1318;
+    border-left: 1px solid var(--line); padding: 10px;
+  }
+  aside::-webkit-scrollbar { width: 8px; }
+  aside::-webkit-scrollbar-thumb { background: #262e38; border-radius: 4px; }
+  .card { background-color: var(--panel2); background-image: var(--tex-panel, none); background-size: 144px 144px; border: 1px solid var(--line); border-radius: 5px; padding: 8px 9px; margin-bottom: 6px; }
+  .card h3 {
+    margin: 0 0 7px; font-size: 10px; letter-spacing: 1.4px; text-transform: uppercase;
+    color: var(--muted); font-weight: 600;
+  }
+  #params { display: grid; grid-template-columns: 1fr 1fr; column-gap: 12px; row-gap: 1px; }
+  .status .big { font: 700 30px/1 Consolas, monospace; color: var(--yellow); }
+  .status .big small { font-size: 12px; color: var(--muted); font-weight: 400; margin-left: 5px; }
+  .status .sub { color: var(--muted); font-size: 12px; margin-top: 4px; }
+  .status .tags { display: flex; gap: 8px; margin-top: 7px; flex-wrap: wrap; }
+  .status .tags span { font: 12px Consolas, monospace; background: #10151b; border: 1px solid var(--line); padding: 2px 6px; border-radius: 3px; }
+  .typeinfo { margin-top: 7px; color: #7f8b98; font-size: 11px; }
+
+  .param { margin-bottom: 2px; }
+  .param .row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .param .nm { color: #aab4c0; font-size: 11px; }
+  .param .vl { font: 11px Consolas, monospace; color: var(--text); }
+  .param .vl.warn { color: var(--yellow); }
+  .param .vl.bad { color: var(--red); }
+  .bar { height: 2px; background: #232b35; border-radius: 2px; margin-top: 2px; overflow: hidden; }
+  .bar i { display: block; height: 100%; background: var(--yellow); transition: width .12s linear; }
+
+  .ctl { margin-bottom: 4px; }
+  .ctl .lab { display: flex; justify-content: space-between; font-size: 11px; color: #9aa5b1; margin-bottom: 1px; }
+  .ctl .lab b { font: 11px Consolas, monospace; color: #dfe4ea; }
+  input[type=range] {
+    -webkit-appearance: none; width: 100%; height: 16px; background: transparent; margin: 0;
+  }
+  input[type=range]::-webkit-slider-runnable-track { height: 4px; background: #2a333f; border-radius: 2px; }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 12px; height: 12px; border-radius: 2px; margin-top: -4px;
+    background: var(--yellow); border: 1px solid #8a6a1e;
+  }
+  input[type=range]:disabled::-webkit-slider-thumb { background: #555f6b; border-color: #333b45; }
+
+  .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-top: 7px; }
+  .btns.three { grid-template-columns: 1fr 1fr 1fr; }
+  .btns button { padding: 6px 4px; font-size: 12px; }
+  .tools { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 5px; }
+  .tools button { padding: 6px 3px; font-size: 12px; }
+  .note { color: #6f7b88; font-size: 11px; margin-top: 6px; line-height: 1.35; }
+  .chk { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 11px; color: #9aa5b1; cursor: pointer; }
+  .chk input { accent-color: var(--yellow); }
+
+  footer {
+    height: 96px; flex: 0 0 96px; display: flex; border-top: 1px solid var(--line); background: #0f1318;
+  }
+  #log {
+    width: 100%; padding: 7px 12px; overflow-y: auto; font-size: 12px;
+  }
+  #log .ev { display: flex; gap: 7px; padding: 1px 0; color: #aab4c0; }
+  #log .ev time { color: #5f6b78; font-family: Consolas, monospace; flex: 0 0 42px; }
+  #log .ev.warn { color: var(--yellow); }
+  #log .ev.bad { color: #ff8f8f; }
+  #log .ev.ok { color: var(--green); }
+
+  /* контуры */
+  .loopRow { margin: 4px 0 7px; }
+  .loopRow .lhead { display: flex; justify-content: space-between; font-size: 10px; color: #9aa5b1; }
+  .loopRow .lhead b { font: 10px Consolas, monospace; color: var(--text); }
+  .loopRow .lbar { height: 3px; background: #232b35; margin-top: 2px; position: relative; overflow: hidden; }
+  .loopRow .lbar i { display: block; height: 100%; }
+  .loopRow .lsub { display: flex; gap: 8px; margin-top: 2px; font: 9px Consolas, monospace; color: #6f7b88; }
+
+  .faults { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+  .faults button { padding: 5px 2px; font-size: 10px; }
+  .faults button.on { background: #3a1717; border-color: #7a2f2f; color: #ffb3b3; }
+  .faults button.on:hover { background: #4a2020; }
+
+  /* модальные окна */
+  .modal {
+    display: none; position: fixed; inset: 0; z-index: 30;
+    background: rgba(2,5,8,.72); align-items: center; justify-content: center; padding: 20px;
+  }
+  .modal.on { display: flex; }
+  .modalBox {
+    background: #0d1218; border: 1px solid #3a4450; border-radius: 6px;
+    box-shadow: 0 18px 60px rgba(0,0,0,.65); max-width: 96vw; max-height: 92vh; overflow: auto;
+  }
+  .modalHead {
+    display: flex; align-items: center; gap: 12px; padding: 8px 12px;
+    border-bottom: 1px solid #242b34; background: #121820;
+  }
+  .modalHead h2 { margin: 0; font: 600 12px Consolas, monospace; letter-spacing: 1.2px; color: var(--yellow); }
+  .modalHead span { color: #6f7b88; font-size: 10px; }
+  .modalHead .close { margin-left: auto; width: 26px; height: 24px; padding: 0; font-size: 16px; }
+  .modalBody { padding: 12px; }
+  .bshuGrid { display: flex; gap: 12px; align-items: flex-start; }
+  #bshuMimic { display: block; width: 560px; height: 320px; background: #070b0f; border: 1px solid #2a333e; image-rendering: auto; }
+  .bshuSide { width: 300px; }
+  .bshuSide h3 { margin: 0 0 6px; font: 600 10px Consolas, monospace; color: #8b95a1; letter-spacing: 1px; }
+  #bshuAlarms { min-height: 72px; }
+  .alarmTile { background: #2a1414; border: 1px solid #7a2f2f; color: #ff9d9d; font: 10px Consolas, monospace; padding: 3px 6px; margin: 3px 0; }
+  .alarmTile.warn { background: #2c2410; border-color: #6b5320; color: #f0d38a; }
+  .bshuBtns { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; margin-top: 8px; }
+  .bshuBtns button { padding: 5px 3px; font-size: 11px; }
+  .trendWrap { background: #070b0f; border: 1px solid #2a333e; padding: 6px; }
+  #trendsCanvas { display: block; image-rendering: pixelated; }
+  .trendLegend { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 6px; font: 10px Consolas, monospace; color: #8b95a1; }
+  .trendLegend i { display: inline-block; width: 9px; height: 3px; margin-right: 4px; vertical-align: middle; }
+  .hintTop { color: #7fb2d9; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="brand"><b>АЭС·ЛАБ</b><span>стенд реакторных аварий</span></div>
+    <div class="chip">РБМК-1000</div>
+    <div class="grp"><label>Сценарий</label>
+      <select id="scenario"></select>
+    </div>
+    <div class="grp speed" id="speed">
+      <button data-speed="0" title="Пауза">II</button>
+      <button data-speed="1" class="on">1×</button>
+      <button data-speed="5">5×</button>
+      <button data-speed="20">20×</button>
+    </div>
+    <button id="reset" title="Собрать станцию заново">Сброс</button>
+    <button id="viewMode" title="План / разрез">План</button>
+    <button id="bshuBtn" title="Пульт БЩУ">БЩУ</button>
+    <button id="trendsBtn" title="Тренды">Тренды</button>
+    <div class="spacer"></div>
+    <button id="save" title="Сохранить" style="width:36px;padding:4px">💾</button>
+    <button id="sound" title="Звук" style="width:36px;padding:4px">🔊</button>
+    <div class="clock"><span id="clock">00:00</span><span id="state" class="ok">РАБОТАЕТ</span></div>
+  </header>
+
+  <main>
+    <section id="stage">
+      <canvas id="view" width="1200" height="680"></canvas>
+      <div id="alarmBar"></div>
+      <div id="toolsOverlay">
+        <button data-tool="inspect">Осмотр</button>
+        <button data-tool="damage" class="on">Кувалда</button>
+        <button data-tool="repair">Ремонт</button>
+      </div>
+      <div id="hint">Кувалда: ЛКМ в любом месте карты · Осмотр: наведи на узел · пробел — пауза</div>
+      <div id="tooltip"></div>
+      <div id="err"></div>
+    </section>
+
+    <aside>
+      <div class="card status">
+        <h3>Станция</h3>
+        <div class="big"><span id="mwe">1000</span><small>МВт·э</small></div>
+        <div class="sub"><span id="thermalPct">100</span> % тепловой мощности · <span id="statusText">номинал</span></div>
+        <div class="tags">
+          <span id="freq">50.0 Гц</span>
+          <span id="ormTag">ОРМ 27</span>
+          <span id="dose">0 мЗв</span>
+          <span id="boronTag">бор 0 ppm</span>
+        </div>
+        <div class="typeinfo" id="typeinfo"></div>
+      </div>
+
+      <div class="card">
+        <h3>Управление</h3>
+        <div class="ctl">
+          <div class="lab"><span>Стержни, выведено</span><b id="rodsVal">58 %</b></div>
+          <input id="rods" type="range" min="0" max="100" value="58">
+        </div>
+        <div class="ctl">
+          <div class="lab"><span>ГЦН А, расход</span><b id="pumpAVal">100 %</b></div>
+          <input id="pumpA" type="range" min="0" max="100" value="100">
+        </div>
+        <div class="ctl">
+          <div class="lab"><span>ГЦН Б, расход</span><b id="pumpBVal">100 %</b></div>
+          <input id="pumpB" type="range" min="0" max="100" value="100">
+        </div>
+        <div class="ctl">
+          <div class="lab"><span>Питательная вода</span><b id="feedVal">100 %</b></div>
+          <input id="feed" type="range" min="0" max="120" value="100">
+        </div>
+        <div class="ctl">
+          <div class="lab"><span>Стопорный клапан турбины</span><b id="valveVal">100 %</b></div>
+          <input id="valve" type="range" min="0" max="100" value="100">
+        </div>
+        <div class="ctl">
+          <div class="lab"><span>Задание мощности</span><b id="targetVal">100 %</b></div>
+          <input id="target" type="range" min="5" max="105" value="100">
+        </div>
+        <div class="btns three">
+          <button id="scram" class="danger">АЗ-5</button>
+          <button id="resetScram">Сброс АЗ</button>
+          <button id="boron">Бор +100</button>
+        </div>
+        <div class="btns three" style="margin-top:5px">
+          <button id="eccs">САОЗ</button>
+          <button id="diesel">Дизели</button>
+          <button id="auto" class="on">АР</button>
+        </div>
+        <label class="chk"><input type="checkbox" id="protect" checked> авто-АЗ по уровню и давлению</label>
+      </div>
+
+      <div class="card">
+        <h3>Отказы</h3>
+        <div class="faults">
+          <button data-fault="pumpA">ГЦН А</button>
+          <button data-fault="pumpB">ГЦН Б</button>
+          <button data-fault="turbine">Турбина</button>
+          <button data-fault="generator">Генератор</button>
+          <button data-fault="feed">Питание</button>
+          <button data-fault="channel">Канал</button>
+        </div>
+        <div class="note">Ручной впрыск отказов: расход, питание, турбина, генератор, засор канала. Повторное нажатие снимает отказ.</div>
+      </div>
+
+      <div class="card">
+        <h3>Контуры</h3>
+        <div id="loops"></div>
+        <div class="note">Два контура КМПЦ: по два барабана и четыре ГЦН. Разбаланс расходов виден по уровням и давлению.</div>
+      </div>
+
+      <div class="card">
+        <h3>Параметры</h3>
+        <div id="params"></div>
+      </div>
+    </aside>
+  </main>
+
+  <footer>
+    <div id="log"></div>
+  </footer>
+</div>
+
+  <div id="bshuModal" class="modal">
+    <div class="modalBox">
+      <div class="modalHead">
+        <h2>БЩУ · ГЛАВНЫЙ ПУЛЬТ</h2>
+        <span>РБМК-1000 · два контура</span>
+        <button class="close" data-close="bshuModal">×</button>
+      </div>
+      <div class="modalBody">
+        <div class="bshuGrid">
+          <canvas id="bshuMimic" width="840" height="480"></canvas>
+          <div class="bshuSide">
+            <h3>АВАРИЙНАЯ СИГНАЛИЗАЦИЯ</h3>
+            <div id="bshuAlarms"></div>
+            <div class="bshuBtns">
+              <button data-bshu="scram" class="danger">АЗ-5</button>
+              <button data-bshu="auto">АР</button>
+              <button data-bshu="eccs">САОЗ</button>
+              <button data-bshu="diesel">Дизели</button>
+              <button data-bshu="resetScram">Сброс АЗ</button>
+              <button data-bshu="boron">Бор +100</button>
+            </div>
+            <div class="note">Пульт дублирует аварийные команды. Уставки — в левой панели.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="trendsModal" class="modal">
+    <div class="modalBox">
+      <div class="modalHead">
+        <h2>ТРЕНДЫ · 5 МИНУТ</h2>
+        <span>окно анализа, не постоянный график</span>
+        <button class="close" data-close="trendsModal">×</button>
+      </div>
+      <div class="modalBody">
+        <div class="trendWrap"><canvas id="trendsCanvas" width="560" height="280"></canvas></div>
+        <div class="trendLegend">
+          <span><i style="background:#e8b84b"></i>мощность</span>
+          <span><i style="background:#58c47a"></i>эл. мощность</span>
+          <span><i style="background:#e07a3a"></i>топливо</span>
+          <span><i style="background:#7fb2d9"></i>теплоноситель</span>
+          <span><i style="background:#b07ed9"></i>давление</span>
+          <span><i style="background:#4f9fd0"></i>уровень А/Б</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script src="js/data.js"></script>
+<script src="js/sim.js"></script>
+<script src="js/render.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

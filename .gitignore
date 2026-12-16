@@ -1,0 +1,10 @@
+# Сторонние исследовательские материалы: не распространяем публично
+research/wreckbox-web/
+research/shots/
+research/rbmk-refs/
+
+# Локальное и служебное
+node_modules/
+.DS_Store
+Thumbs.db
+*.log
